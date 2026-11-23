@@ -43,17 +43,17 @@ public class Shooter {
         targetRPM = 0;
     }
 
-    // ---------- PIDF: único lugar que mexe nos motores ----------
+    // ---------- PIDF ----------
     public void update() {
-        // ETAPA 1: tempo desde a última volta
+        // ETAPA 1
         double dt = timer.seconds();
         timer.reset();
 
-        // ETAPA 2: medir
+        // ETAPA 2
         double currentTPS = shooter1.getVelocity();
 
 
-        // ETAPA 3: decidir a potência
+        // ETAPA 3
         if (targetRPM > 0) {
             double targetTPS = targetRPM / 60.0 * TICKS_PER_REV;
             double error = targetTPS - currentTPS;
@@ -68,7 +68,7 @@ public class Shooter {
             primeiraVez = true;
         }
 
-        // ETAPA 4: aplicar
+        // ETAPA 4
         shooter1.setPower(power);
         shooter2.setPower(power);
     }
