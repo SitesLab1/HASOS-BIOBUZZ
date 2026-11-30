@@ -7,8 +7,8 @@ import com.acmerobotics.dashboard.config.Config;
 public class TunePIDFConfig {
     public static double TICKS_PER_REV = 28;
     public static double TARGET_RPM = 900;
-    public static double kF = 0.00089; // feedforward: potência por tick/s
-    public static double kP = 0.001;   // proporcional: ajustar no teste
+    public static double kF = 0.00066; // feedforward: potência por tick/s
+    public static double kP = 0.0001;   // proporcional: ajustar no teste
     public static double kD = 0.0;     // derivativo: deixa 0 por enquanto
     public static double MAX_POWER = 1.0; // trava de segurança
     public static boolean SO_GIRAR = false;     // true = só gira o shooter, sem servo/intT

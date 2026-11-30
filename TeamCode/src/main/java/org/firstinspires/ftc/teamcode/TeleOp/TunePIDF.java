@@ -156,9 +156,9 @@ public class TunePIDF extends LinearOpMode {
             telemetry.addData("Target RPM", TunePIDFConfig.TARGET_RPM);
             telemetry.addData("Actual RPM", currentTPS / TunePIDFConfig.TICKS_PER_REV * 60.0);
             telemetry.addData("Power", power);
-            telemetry.addData("kF", String.format("%.6f", TunePIDFConfig.kF));
-            telemetry.addData("kP", String.format("%.6f", TunePIDFConfig.kP));
-            telemetry.addData("kD", String.format("%.6f", TunePIDFConfig.kD));
+            telemetry.addData("kF", String.format("%.5f", TunePIDFConfig.kF));
+            telemetry.addData("kP", String.format("%.5f", TunePIDFConfig.kP));
+            telemetry.addData("kD", String.format("%.5f", TunePIDFConfig.kD));
             telemetry.update();
         }
 
