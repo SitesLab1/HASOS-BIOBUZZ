@@ -66,7 +66,8 @@ public class Ceifador {
                     if (paraBaixo) descer();
                     else subir();
                 }
-                return Actions.now() - inicio < TEMPO_VIAGEM;
+                if (Actions.now() - inicio < TEMPO_VIAGEM)return true;
+                return false;
             }
         };
     }

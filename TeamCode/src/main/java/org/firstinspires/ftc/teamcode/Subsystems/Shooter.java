@@ -1,5 +1,11 @@
 package org.firstinspires.ftc.teamcode.Subsystems;
 
+
+import androidx.annotation.NonNull;
+
+import com.acmerobotics.dashboard.telemetry.TelemetryPacket;
+import com.acmerobotics.roadrunner.Action;
+import com.acmerobotics.roadrunner.Actions;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -149,5 +155,26 @@ public class Shooter {
 
     public double getPower() {
         return power;
+    }
+
+    public Action atirarTemp(double segundos){
+
+      return new Action() {
+
+          private double inicio = -1;
+
+          @Override
+          public boolean run(@NonNull TelemetryPacket telemetryPacket) {
+              if (inicio <0){
+                  inicio = Actions.now();
+              }
+              atirar(1.0);
+              update();
+              if (Actions.now() - inicio < segundos)return true;
+              atirar(0);
+              update();
+              return false;
+          }
+      };
     }
 }

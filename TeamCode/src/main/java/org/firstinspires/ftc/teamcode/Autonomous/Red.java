@@ -5,8 +5,12 @@ import com.acmerobotics.roadrunner.Pose2d;
 import com.acmerobotics.roadrunner.ftc.Actions;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
 import org.firstinspires.ftc.teamcode.MecanumDrive;
+import org.firstinspires.ftc.teamcode.Subsystems.Ceifador;
+import org.firstinspires.ftc.teamcode.Subsystems.IntT;
+import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 
 @Autonomous(name = "Red", group = "Autonomous")
 public class Red extends LinearOpMode {
@@ -16,10 +20,13 @@ public class Red extends LinearOpMode {
         return new Pose2d(y - 72, 72 - x, Math.toRadians(headingDeg - 90));
     }
 
-    //Pose Inicial/Ponto de Partida
+
+
+
+//    Pose Inicial/Ponto de Partida
     private final Pose2d start = visualizer(56, 8, -90);
 
-    //Pontos
+//    Pontos
     private final Pose2d p1  = visualizer(56, 26.75, 180);
     private final Pose2d p2  = visualizer(56, 9, 180);
     private final Pose2d p3  = visualizer(9, 9, 180);
@@ -36,35 +43,49 @@ public class Red extends LinearOpMode {
 
     @Override
     public void runOpMode() {
+
+//        Sistemas
         MecanumDrive drive = new MecanumDrive(hardwareMap, start);
+        Ceifador ceifador = new Ceifador(hardwareMap);
+        IntT intT = new IntT(hardwareMap);
+        Shooter shooter = new Shooter(hardwareMap);
 
-        //Trajetoria
-        Action trajetoria = drive.actionBuilder(start)
+//        Trajetoria
+            Action trajetoria = drive.actionBuilder(start)
 
-                .strafeToLinearHeading(p1.position, p1.heading.toDouble())
+                    .stopAndAdd(shooter.atirarTemp(4))
+                    .strafeToLinearHeading(p1.position, p1.heading.toDouble())
 
-                .strafeTo(p2.position)
-                .strafeTo(p3.position)
-                .strafeTo(p4.position)
+                    .strafeTo(p2.position)
+                    .stopAndAdd(intT.ligarIntT())
+                    .strafeTo(p3.position)
+                    .waitSeconds(1.5)
+                    .stopAndAdd(intT.desligarIntT())
+                    .strafeTo(p4.position)
 
-                .turnTo(p5.heading.toDouble())
+                    .turnTo(p5.heading.toDouble())
 
-                .strafeTo(p5.position)
-                .strafeTo(p6.position)
-                .strafeTo(p7.position)
-                .strafeTo(p8.position)
-                .strafeTo(p9.position)
-                .strafeTo(p10.position)
+                    .strafeTo(p5.position)
+                    .strafeTo(p6.position)
+                    .strafeTo(p7.position)
+                    .stopAndAdd(shooter.atirarTemp(4))
+                    .strafeTo(p8.position)
+                    .strafeTo(p9.position)
+                    .stopAndAdd(ceifador.ceifadorDown())
+                    .stopAndAdd(intT.ligarIntT())
+                    .strafeTo(p10.position)
 
-                .strafeToLinearHeading(p11.position, p11.heading.toDouble())
-                .strafeToLinearHeading(p12.position, p12.heading.toDouble())
-                .strafeToLinearHeading(p13.position, p13.heading.toDouble())
+                    .strafeToLinearHeading(p11.position, p11.heading.toDouble())
+                    .stopAndAdd(intT.desligarIntT())
+                    .strafeToLinearHeading(p12.position, p12.heading.toDouble())
+                    .afterTime(1.5, ceifador.ceifadorUp())
+                    .strafeToLinearHeading(p13.position, p13.heading.toDouble())
 
-                .build();
+                    .build();
 
-        waitForStart();
-        if (isStopRequested()) return;
+            waitForStart();
+            if (isStopRequested()) return;
 
-        Actions.runBlocking(trajetoria);
+            Actions.runBlocking(trajetoria);
     }
 }

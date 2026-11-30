@@ -7,6 +7,9 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
 import org.firstinspires.ftc.teamcode.MecanumDrive;
+import org.firstinspires.ftc.teamcode.Subsystems.Ceifador;
+import org.firstinspires.ftc.teamcode.Subsystems.IntT;
+import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 
 @Autonomous(name = "Blue", group = "Autonomous")
 public class Blue extends LinearOpMode {
@@ -36,15 +39,25 @@ public class Blue extends LinearOpMode {
 
     @Override
     public void runOpMode() {
+
+//      Sistemas
         MecanumDrive drive = new MecanumDrive(hardwareMap, start);
+        Ceifador ceifador = new Ceifador(hardwareMap);
+        IntT intT = new IntT(hardwareMap);
+        Shooter shooter = new Shooter(hardwareMap);
+
 
         //Trajetoria
         Action trajetoria = drive.actionBuilder(start)
 
+                .stopAndAdd(shooter.atirarTemp(4))
                 .strafeToLinearHeading(p1.position, p1.heading.toDouble())
 
                 .strafeTo(p2.position)
+                .stopAndAdd(intT.ligarIntT())
                 .strafeTo(p3.position)
+                .waitSeconds(1.5)
+                .stopAndAdd(intT.desligarIntT())
                 .strafeTo(p4.position)
 
                 .turnTo(p5.heading.toDouble())
@@ -52,12 +65,17 @@ public class Blue extends LinearOpMode {
                 .strafeTo(p5.position)
                 .strafeTo(p6.position)
                 .strafeTo(p7.position)
+                .stopAndAdd(shooter.atirarTemp(4))
                 .strafeTo(p8.position)
                 .strafeTo(p9.position)
+                .stopAndAdd(ceifador.ceifadorDown())
+                .stopAndAdd(intT.ligarIntT())
                 .strafeTo(p10.position)
 
                 .strafeToLinearHeading(p11.position, p11.heading.toDouble())
+                .stopAndAdd(intT.desligarIntT())
                 .strafeToLinearHeading(p12.position, p12.heading.toDouble())
+                .afterTime(1.5, ceifador.ceifadorUp())
                 .strafeToLinearHeading(p13.position, p13.heading.toDouble())
 
                 .build();
