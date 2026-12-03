@@ -120,7 +120,7 @@ public class TunePIDF extends LinearOpMode {
             }
 
             // ---------- PIDF: único lugar que mexe nos motores do shooter ----------
-            double currentTPS = shooter2.getVelocity(); // encoder do shooter1 não funciona, lê do shooter2
+            double currentTPS = shooter1.getVelocity(); // encoder do shooter1 não funciona, lê do shooter2
 
             if (targetRPM > 0) {
                 targetRPM = TunePIDFConfig.TARGET_RPM; // acompanha o Dashboard com o shooter girando
