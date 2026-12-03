@@ -13,7 +13,7 @@ public class TunePIDFConfig {
     public static double MAX_POWER = 1.0; // trava de segurança
     public static boolean SO_GIRAR = false;     // true = só gira o shooter, sem servo/intT
     public static double LIMIAR_TRIGGER = 0.1;  // gatilho acima disso = atirar
-    public static double TEMPO_SPINUP = 3.0;    // segundos esperando o shooter acelerar
+    public static double TEMPO_SPINUP = 2.5;    // segundos esperando o shooter acelerar
     public static double SERVO_FECHADO = 0.24;  // calibrar no robô
     public static double SERVO_ABERTO = 0.0;    // calibrar no robô
     public static double PASSO_KS = 0.005;

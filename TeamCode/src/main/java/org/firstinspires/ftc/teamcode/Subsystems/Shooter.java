@@ -21,11 +21,11 @@ public class Shooter {
 
     // ---------- SHOOTER ----------
     public static double TICKS_PER_REV = 28;
-    public static double TARGET_RPM = 900;
+    public static double TARGET_RPM = 2580;
 
-    public static double kF = 0.00066; // feedforward: potência por tick/s
-    public static double kP = 0.0001;    // proporcional: ajustar no teste
-    public static double kD = 0.0;      // derivativo: deixa 0 por enquanto
+    public static double kS = 0.14;      // potência fixa pra vencer o atrito
+    public static double kV = 0.00035;   // potência por tick/s
+    public static double kP = 0.0002;    // proporcional
 
     public static double MAX_POWER = 1.0; // trava de segurança
 
@@ -33,7 +33,7 @@ public class Shooter {
     public static boolean SO_GIRAR = false;        // true = TunePIDF só gira o shooter, sem servo/intT
     public static double LIMIAR_TRIGGER = 0.1;  // gatilho acima disso = atirar
     public static double TEMPO_SPINUP = 2.5;    // segundos esperando o shooter acelerar
-    public static double SERVO_FECHADO = 0.09;   // calibrar no robô
+    public static double SERVO_FECHADO = 0.24;   // calibrar no robô
     public static double SERVO_ABERTO = 0.0;    // calibrar no robô
 
     private enum Estado { parado, acelerando, atirando }
@@ -41,9 +41,6 @@ public class Shooter {
     private ElapsedTime timerTiro = new ElapsedTime();
 
     private double targetRPM = 0;
-    private double prevError = 0;
-    private boolean primeiraVez = true;
-    private ElapsedTime timer = new ElapsedTime();
     private double power = 0;
 
     public Shooter(HardwareMap hardwareMap) {
@@ -115,38 +112,29 @@ public class Shooter {
 
     // ---------- PIDF: único lugar que mexe nos motores do shooter ----------
     public void update() {
-        // ETAPA 1: tempo desde a última volta
-        double dt = timer.seconds();
-        timer.reset();
+        // ETAPA 1: medir (mesmo encoder usado no TunePIDF)
+        double currentTPS = shooter1.getVelocity();
 
-        // ETAPA 2: medir
-        double currentTPS = shooter2.getVelocity(); // encoder do shooter1 não funciona, lê do shooter2
-
-
-        // ETAPA 3: decidir a potência
+        // ETAPA 2: decidir a potência
         if (targetRPM > 0) {
             targetRPM = TARGET_RPM; // telemetria acompanha o Dashboard
             double targetTPS = TARGET_RPM / 60.0 * TICKS_PER_REV; // lê ao vivo: dá pra mudar pelo Dashboard com o shooter girando
             double error = targetTPS - currentTPS;
-            double derivative = (primeiraVez || dt <= 0) ? 0 : (error - prevError) / dt;
-            prevError = error;
-            primeiraVez = false;
 
-            power = kF * targetTPS + kP * error + kD * derivative;
+            power = kS * Math.signum(targetTPS) + kV * targetTPS + kP * error;
             power = Range.clip(power, 0.0, MAX_POWER);
         } else {
             power = 0;
-            primeiraVez = true;
         }
 
-        // ETAPA 4: aplicar
+        // ETAPA 3: aplicar
         shooter1.setPower(power);
         shooter2.setPower(power);
     }
 
     // ---------- LEITURA (telemetria) ----------
     public double getRPM() {
-        return shooter2.getVelocity() / TICKS_PER_REV * 60.0;
+        return shooter1.getVelocity() / TICKS_PER_REV * 60.0;
     }
 
     public double getTargetRPM() {
