@@ -17,12 +17,8 @@ public class FieldCentricRR extends LinearOpMode {
 
     private static final double LIMIAR_TRIGGER = 0.1;
 
-    // ---------- RAMPA DE POTÊNCIA (anti-brownout) ----------
-    // Unidade: "potência por segundo". 4.0 = vai de 0 a 100% em 0,25 s.
-    // Quanto MENOR, mais suave (e menos pico de corrente). Teste: 3 -> 5 -> 8.
-    private static final double RAMPA_SUBIDA  = 4.0; // acelerando
-    private static final double RAMPA_DESCIDA = 8.0; // soltando / freando
-    private static final double RAMPA_GIRO    = 5.0; // rotação
+    // Limite da potência de giro (0 a 1). Giro gasta muita corrente: menor = menos brownout.
+    private static final double LIMITE_GIRO = 0.7;
 
     @Override
     public void runOpMode() throws InterruptedException {
@@ -35,10 +31,6 @@ public class FieldCentricRR extends LinearOpMode {
         MecanumDrive drive = new MecanumDrive(hardwareMap, new Pose2d(0, 0, 0));
 
         double offset = 0;
-
-        // Última potência enviada às rodas (frente, lado, giro)
-        double lastX = 0, lastY = 0, lastW = 0;
-        long lastNanos = System.nanoTime();
 
         waitForStart();
 
@@ -56,31 +48,7 @@ public class FieldCentricRR extends LinearOpMode {
 
             Vector2d rotated = botHeading.inverse().times(input);
 
-            // Rampa: limita o quanto a potência pode mudar neste loop
-            long now = System.nanoTime();
-            double dt = Math.min((now - lastNanos) / 1e9, 0.1); // trava dt p/ não dar salto após travada
-            lastNanos = now;
-
-            double alvoX = rotated.x, alvoY = rotated.y, alvoW = -gamepad1.right_stick_x;
-
-            // Translação: limita o vetor (x,y) inteiro, assim a direção não entorta
-            double dx = alvoX - lastX, dy = alvoY - lastY;
-            double dist = Math.hypot(dx, dy);
-            boolean acelerando = Math.hypot(alvoX, alvoY) > Math.hypot(lastX, lastY);
-            double maxPasso = (acelerando ? RAMPA_SUBIDA : RAMPA_DESCIDA) * dt;
-            if (dist > maxPasso && dist > 0) {
-                lastX += dx / dist * maxPasso;
-                lastY += dy / dist * maxPasso;
-            } else {
-                lastX = alvoX;
-                lastY = alvoY;
-            }
-
-            // Giro
-            double maxGiro = RAMPA_GIRO * dt;
-            lastW += Math.max(-maxGiro, Math.min(maxGiro, alvoW - lastW));
-
-            drive.setDrivePowers(new PoseVelocity2d(new Vector2d(lastX, lastY), lastW));
+            drive.setDrivePowers(new PoseVelocity2d(rotated, -gamepad1.right_stick_x * LIMITE_GIRO));
 
             // ---------- SHOOTER ----------
             shooter.atirar(gamepad1.right_trigger); // liga, espera 2s, abre portinha + intT
