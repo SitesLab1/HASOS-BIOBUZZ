@@ -51,7 +51,8 @@ public class Blue extends LinearOpMode {
         Action trajetoria = drive.actionBuilder(start)
 
                 .stopAndAdd(shooter.atirarTemp(4))
-                .strafeToLinearHeading(p1.position, p1.heading.toDouble())
+                .turnTo(p1.heading.toDouble())
+                .strafeTo(p1.position)
 
                 .strafeTo(p2.position)
                 .stopAndAdd(intT.ligarIntT())
@@ -72,11 +73,14 @@ public class Blue extends LinearOpMode {
                 .stopAndAdd(intT.ligarIntT())
                 .strafeTo(p10.position)
 
-                .strafeToLinearHeading(p11.position, p11.heading.toDouble())
+                .turnTo(p11.heading.toDouble())
+                .strafeTo(p11.position)
                 .stopAndAdd(intT.desligarIntT())
-                .strafeToLinearHeading(p12.position, p12.heading.toDouble())
+                .turnTo(p12.heading.toDouble())
+                .strafeTo(p12.position)
                 .afterTime(1.5, ceifador.ceifadorUp())
-                .strafeToLinearHeading(p13.position, p13.heading.toDouble())
+                .turnTo(p13.heading.toDouble())
+                .strafeTo(p13.position)
 
                 .build();
 

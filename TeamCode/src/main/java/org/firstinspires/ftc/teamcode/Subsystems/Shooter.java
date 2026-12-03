@@ -36,8 +36,8 @@ public class Shooter {
     public static double SERVO_FECHADO = 0.09;   // calibrar no robô
     public static double SERVO_ABERTO = 0.0;    // calibrar no robô
 
-    private enum Estado { PARADO, ACELERANDO, ATIRANDO }
-    private Estado estado = Estado.PARADO;
+    private enum Estado { parado, acelerando, atirando }
+    private Estado estado = Estado.parado;
     private ElapsedTime timerTiro = new ElapsedTime();
 
     private double targetRPM = 0;
@@ -75,25 +75,25 @@ public class Shooter {
         boolean apertado = trigger > LIMIAR_TRIGGER;
 
         switch (estado) {
-            case PARADO:
+            case parado:
                 if (apertado) {
                     ligar();
                     timerTiro.reset();
-                    estado = Estado.ACELERANDO;
+                    estado = Estado.acelerando;
                 }
                 break;
 
-            case ACELERANDO:
+            case acelerando:
                 if (!apertado) {
                     parar();
                 } else if (timerTiro.seconds() >= TEMPO_SPINUP) {
                     servoShooter.setPosition(SERVO_ABERTO);
                     intT.ligar();
-                    estado = Estado.ATIRANDO;
+                    estado = Estado.atirando;
                 }
                 break;
 
-            case ATIRANDO:
+            case atirando:
                 if (!apertado) {
                     parar();
                 }
@@ -105,12 +105,12 @@ public class Shooter {
         desligar();
         servoShooter.setPosition(SERVO_FECHADO);
         intT.desligar();
-        estado = Estado.PARADO;
+        estado = Estado.parado;
     }
 
     // true enquanto a sequência controla o intT (TeleOp não deve mexer nele)
     public boolean ocupado() {
-        return estado != Estado.PARADO;
+        return estado != Estado.parado;
     }
 
     // ---------- PIDF: único lugar que mexe nos motores do shooter ----------
