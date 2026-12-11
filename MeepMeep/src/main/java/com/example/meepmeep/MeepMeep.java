@@ -95,6 +95,25 @@ public class MeepMeep {
             return this;
         }
 
+        //curva suave ate o ponto, sem girar (splineToConstantHeading no codigo do robo)
+        Plano curva(Pose2d p, double tangenteFinal) {
+            b = b.splineToConstantHeading(p.position, tangenteFinal);
+            novo(MOVER, "Andando em curva");
+            return this;
+        }
+
+        //curva suave girando enquanto anda (splineToLinearHeading no codigo do robo)
+        Plano curvaGirando(Pose2d p, double tangenteFinal) {
+            b = b.splineToSplineHeading(p, tangenteFinal);
+            novo(MOVER, "Andando em curva (girando)");
+            return this;
+        }
+
+        Plano tangente(double t) {
+            b = b.setTangent(t);
+            return this;
+        }
+
         Plano girar(Pose2d p) {
             double alvo = p.heading.toDouble();
             double d = alvo - heading;
@@ -108,7 +127,7 @@ public class MeepMeep {
 
         Plano atirar(double seg) {
             b = b.waitSeconds(seg);
-            Passo p = novo(ESPERA, "Atirando (shooter " + (int) seg + "s)");
+            Passo p = novo(ESPERA, "Atirando (shooter " + String.format("%.1f", seg) + "s)");
             p.dur = seg;
             p.chave = "shooter";
             return this;
@@ -258,22 +277,26 @@ public class MeepMeep {
     }
 
     //RPark/BPark: atira 4s e vai ao park so com retas e giros de 90 graus
+    private static double headingDe(double x1, double y1, double x2, double y2) {
+        return Math.toDegrees(Math.atan2(y2 - y1, x2 - x1)) - 180;
+    }
+
+    private static double angulo(Pose2d de, Pose2d ate) {
+        return Math.atan2(ate.position.y - de.position.y, ate.position.x - de.position.x);
+    }
+
     private static Plano trajetoPark(RoadRunnerBotEntity bot, Conversor v) {
-        Pose2d start = v.de(56, 8, -90);
-        Pose2d p1    = v.de(56, 16, -90);
-        Pose2d p2    = v.de(18, 16, 180);
-        Pose2d p3    = v.de(18, 107, 90);
-        Pose2d p4    = v.de(10, 107, 180);
+        Pose2d start = v.de(60, 8, -90);
+        Pose2d pB    = v.de(28, 30, -50);
+        Pose2d pT    = v.de(7, 116, -90);
 
         return new Plano(bot, start)
-                .atirar(4)
-                .mover(p1)
-                .girar(p2)
-                .mover(p2)
-                .girar(p3)
-                .mover(p3)
-                .girar(p4)
-                .mover(p4);
+                .atirar(3.5)
+                .esperar("Pausa do tiro (shooter gira, portinha fechada)", 0.5)
+                .atirar(1.5)
+                .tangente(angulo(start, pB))
+                .curvaGirando(pB, angulo(pB, pT))
+                .curvaGirando(pT, angulo(pB, pT));
     }
 
     // =====================================================================
@@ -329,7 +352,9 @@ public class MeepMeep {
             ActionTimeline linha = bot.getCurrentActionTimeline();
             if (linha == null) return;
             duracao = linha.getDuration();
+            System.out.println("TEMPO " + nome + ": " + String.format("%.2f", duracao) + " s");
             List<ActionEvent> eventos = linha.getEvents();
+            for (ActionEvent ev : eventos) System.out.println("EVENTO " + nome + ": " + ev.getA() + " t=" + String.format("%.2f", ev.getTime()));
 
             //Andares seguidos (strafeTo, strafeTo) podem virar 1 so trajetoria no Road Runner.
             //Testa os dois jeitos de contar e usa o que bate com o numero real de eventos.

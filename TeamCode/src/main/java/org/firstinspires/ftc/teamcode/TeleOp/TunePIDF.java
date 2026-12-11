@@ -12,20 +12,20 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.Subsystems.IntT;
 
-@TeleOp(name = "Tune PIDF Shooter", group = "Teste")
+@TeleOp(name = "Tune PIDF Shooter", group = "Test")
 public class TunePIDF extends LinearOpMode {
 
-    // ---------- SHOOTER (ajustáveis pelo Dashboard ou pelo controle) ----------
+    // ---------- SHOOTER (adjustable from the Dashboard or the gamepad) ----------
 
 
 
-    // ---------- SEQUÊNCIA DE TIRO ----------
+    // ---------- SHOOTING SEQUENCE ----------
 
-    // ---------- TAMANHO DO PASSO DE CADA APERTO ----------
+    // ---------- STEP SIZE PER PRESS ----------
 
-    private enum Estado { parado, acelerando, atirando }
+    private enum State { idle, spinningUp, firing }
 
-    // estado anterior dos botões (pra detectar só o aperto, não o segurar)
+    // previous button states (to catch the press, not the hold)
     private boolean pUp, pDown, pLeft, pRight, pY, pA, pB, pX;
 
     @Override
@@ -35,95 +35,97 @@ public class TunePIDF extends LinearOpMode {
         DcMotorEx shooter2 = hardwareMap.get(DcMotorEx.class, "shooter2");
         Servo servoShooter = hardwareMap.get(Servo.class, "servoShooter");
         IntT intT = new IntT(hardwareMap);
+        com.qualcomm.robotcore.hardware.VoltageSensor battery = hardwareMap.voltageSensor.iterator().next();
 
         shooter1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         shooter2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        servoShooter.setPosition(TunePIDFConfig.SERVO_FECHADO);
+        servoShooter.setDirection(Servo.Direction.REVERSE); // igual ao Shooter.java
+        servoShooter.setPosition(TunePIDFConfig.SERVO_CLOSED);
 
-        // ---------- ESTADO ----------
-        Estado estado = Estado.parado;
-        ElapsedTime timerTiro = new ElapsedTime();
+        // ---------- STATE ----------
+        State state = State.idle;
+        ElapsedTime shotTimer = new ElapsedTime();
         ElapsedTime timer = new ElapsedTime();
-        double targetRPM = 0;   // 0 = desligado
+        double targetRPM = 0;   // 0 = off
         double power = 0;
 
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
 
-        telemetry.addLine("Pronto. Aperte START.");
+        telemetry.addLine("Ready. Press START.");
         telemetry.update();
         waitForStart();
         timer.reset();
 
         while (opModeIsActive()) {
-            // ---------- AJUSTE PELO CONTROLE ----------
+            // ---------- ADJUST WITH THE GAMEPAD ----------
             boolean up = gamepad1.dpad_up, down = gamepad1.dpad_down;
             boolean left = gamepad1.dpad_left, right = gamepad1.dpad_right;
             boolean y = gamepad1.y, a = gamepad1.a, b = gamepad1.b, x = gamepad1.x;
 
-            if (up && !pUp) TunePIDFConfig.kV += TunePIDFConfig.PASSO_KV;
-            if (down && !pDown) TunePIDFConfig.kV -= TunePIDFConfig.PASSO_KV;
-            if (right && !pRight) TunePIDFConfig.kP += TunePIDFConfig.PASSO_KP;
-            if (left && !pLeft) TunePIDFConfig.kP -= TunePIDFConfig.PASSO_KP;
-            if (y && !pY) TunePIDFConfig.TARGET_RPM += TunePIDFConfig.PASSO_RPM;
-            if (a && !pA) TunePIDFConfig.TARGET_RPM -= TunePIDFConfig.PASSO_RPM;
-            if (b && !pB) TunePIDFConfig.kS += TunePIDFConfig.PASSO_KS;
-            if (x && !pX) TunePIDFConfig.kS -= TunePIDFConfig.PASSO_KS;
+            if (up && !pUp) TunePIDFConfig.kV += TunePIDFConfig.STEP_KV;
+            if (down && !pDown) TunePIDFConfig.kV -= TunePIDFConfig.STEP_KV;
+            if (right && !pRight) TunePIDFConfig.kP += TunePIDFConfig.STEP_KP;
+            if (left && !pLeft) TunePIDFConfig.kP -= TunePIDFConfig.STEP_KP;
+            if (y && !pY) TunePIDFConfig.TARGET_RPM += TunePIDFConfig.STEP_RPM;
+            if (a && !pA) TunePIDFConfig.TARGET_RPM -= TunePIDFConfig.STEP_RPM;
+            if (b && !pB) TunePIDFConfig.kS += TunePIDFConfig.STEP_KS;
+            if (x && !pX) TunePIDFConfig.kS -= TunePIDFConfig.STEP_KS;
 
             pUp = up; pDown = down; pLeft = left; pRight = right;
             pY = y; pA = a; pB = b; pX = x;
 
-            // sem valores negativos
+            // no negative values
             TunePIDFConfig.kS = Math.max(0, TunePIDFConfig.kS);
             TunePIDFConfig.kV = Math.max(0, TunePIDFConfig.kV);
             TunePIDFConfig.kP = Math.max(0, TunePIDFConfig.kP);
             TunePIDFConfig.TARGET_RPM = Math.max(0, TunePIDFConfig.TARGET_RPM);
 
-            // ---------- SHOOTER: só muda o alvo ----------
-            boolean apertado = gamepad1.right_trigger > TunePIDFConfig.LIMIAR_TRIGGER;
+            // ---------- SHOOTER: only changes the target ----------
+            boolean pressed = gamepad1.right_trigger > TunePIDFConfig.TRIGGER_THRESHOLD;
 
-            if (TunePIDFConfig.SO_GIRAR) {
-                targetRPM = apertado ? TunePIDFConfig.TARGET_RPM : 0;
+            if (TunePIDFConfig.SPIN_ONLY) {
+                targetRPM = pressed ? TunePIDFConfig.TARGET_RPM : 0;
             } else {
-                // liga shooter -> espera TunePIDFConfig.TEMPO_SPINUP -> abre portinha + liga intT
-                // soltar o gatilho em qualquer etapa desfaz tudo
-                switch (estado) {
-                    case parado:
-                        if (apertado) {
+                // spin up -> wait SPINUP_TIME -> open the gate + start intT
+                // letting go of the trigger at any step undoes everything
+                switch (state) {
+                    case idle:
+                        if (pressed) {
                             targetRPM = TunePIDFConfig.TARGET_RPM;
-                            timerTiro.reset();
-                            estado = Estado.acelerando;
+                            shotTimer.reset();
+                            state = State.spinningUp;
                         }
                         break;
 
-                    case acelerando:
-                        if (!apertado) {
+                    case spinningUp:
+                        if (!pressed) {
                             targetRPM = 0;
-                            servoShooter.setPosition(TunePIDFConfig.SERVO_FECHADO);
-                            intT.desligar();
-                            estado = Estado.parado;
-                        } else if (timerTiro.seconds() >= TunePIDFConfig.TEMPO_SPINUP) {
-                            servoShooter.setPosition(TunePIDFConfig.SERVO_ABERTO);
-                            intT.ligar();
-                            estado = Estado.atirando;
+                            servoShooter.setPosition(TunePIDFConfig.SERVO_CLOSED);
+                            intT.turnOff();
+                            state = State.idle;
+                        } else if (shotTimer.seconds() >= TunePIDFConfig.SPINUP_TIME) {
+                            servoShooter.setPosition(TunePIDFConfig.SERVO_OPEN);
+                            intT.turnOn();
+                            state = State.firing;
                         }
                         break;
 
-                    case atirando:
-                        if (!apertado) {
+                    case firing:
+                        if (!pressed) {
                             targetRPM = 0;
-                            servoShooter.setPosition(TunePIDFConfig.SERVO_FECHADO);
-                            intT.desligar();
-                            estado = Estado.parado;
+                            servoShooter.setPosition(TunePIDFConfig.SERVO_CLOSED);
+                            intT.turnOff();
+                            state = State.idle;
                         }
                         break;
                 }
             }
 
-            // ---------- PIDF: único lugar que mexe nos motores do shooter ----------
-            double currentTPS = shooter1.getVelocity(); // encoder do shooter1 não funciona, lê do shooter2
+            // ---------- PIDF: the only place that drives the shooter motors ----------
+            double currentTPS = shooter1.getVelocity(); // shooter1's encoder doesn't work, read shooter2
 
             if (targetRPM > 0) {
-                targetRPM = TunePIDFConfig.TARGET_RPM; // acompanha o Dashboard com o shooter girando
+                targetRPM = TunePIDFConfig.TARGET_RPM; // follows the Dashboard while the shooter spins
                 double targetTPS = TunePIDFConfig.TARGET_RPM / 60.0 * TunePIDFConfig.TICKS_PER_REV;
                 double error = targetTPS - currentTPS;
 
@@ -139,26 +141,27 @@ public class TunePIDF extends LinearOpMode {
             shooter2.setPower(power);
 
             // ---------- INTAKE/TRANSFER ----------
-            if (estado == Estado.parado) {
-                if (gamepad1.left_trigger > TunePIDFConfig.LIMIAR_TRIGGER) intT.ligar();
-                else intT.desligar();
+            if (state == State.idle) {
+                if (gamepad1.left_trigger > TunePIDFConfig.TRIGGER_THRESHOLD) intT.turnOn();
+                else intT.turnOff();
             }
 
-            // ---------- TELEMETRIA ----------
-            telemetry.addData("TESTE v2 - PASSO_RPM lido agora", TunePIDFConfig.PASSO_RPM);
+            // ---------- TELEMETRY ----------
+            telemetry.addData("TEST v2 - STEP_RPM read now", TunePIDFConfig.STEP_RPM);
             telemetry.addData("Target RPM", TunePIDFConfig.TARGET_RPM);
             telemetry.addData("Actual RPM", currentTPS / TunePIDFConfig.TICKS_PER_REV * 60.0);
             telemetry.addData("Power", power);
-            telemetry.addData("kS", String.format("%.5f", TunePIDFConfig.kS));
-            telemetry.addData("kV", String.format("%.5f", TunePIDFConfig.kV));
-            telemetry.addData("kP", String.format("%.5f", TunePIDFConfig.kP));
+            telemetry.addData("Battery (V) -> write it in Shooter.TUNE_VOLTAGE", String.format("%.2f", battery.getVoltage()));
+            telemetry.addData("kS", String.format("%.6f", TunePIDFConfig.kS));
+            telemetry.addData("kV", String.format("%.6f", TunePIDFConfig.kV));
+            telemetry.addData("kP", String.format("%.6f", TunePIDFConfig.kP));
             telemetry.update();
         }
 
-        // ---------- FIM ----------
+        // ---------- END ----------
         shooter1.setPower(0);
         shooter2.setPower(0);
-        servoShooter.setPosition(TunePIDFConfig.SERVO_FECHADO);
-        intT.desligar();
+        servoShooter.setPosition(TunePIDFConfig.SERVO_CLOSED);
+        intT.turnOff();
     }
 }

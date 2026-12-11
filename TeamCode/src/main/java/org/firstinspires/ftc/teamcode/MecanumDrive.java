@@ -63,14 +63,16 @@ public final class MecanumDrive {
                 RevHubOrientationOnRobot.UsbFacingDirection.BACKWARD;
 
         // drive model parameters
-        public double inPerTick = 0.0432432432432432;
-        public double lateralInPerTick = 0.0643;
-        public double trackWidthTicks = 628.7077237187393;
+        // TUNE RESET (Road Runner starting values). Old values: inPerTick 0.0432432, lateralInPerTick 0.0643,
+        // trackWidthTicks 628.7077, kS 1.54697, kV 0.0041973, kA 0.0008, gains 15 / 5 / 8
+        public double inPerTick = 0.0256114; // 50.394 in (128 cm) / average of 1967.6 ticks (1977; 1978.5; 1967; 1948)
+        public double lateralInPerTick = 0.01953; // MEASURED with the motors powered (LocalizationTest, a real 64 cm read 35; 32.9; 33.6; 35.76 = average 34.3 with 0.0266 -> 0.0266 x 25.197 / 34.3). The old 0.0302438 came from pushing by hand while the stiff wheel didn't spin, which left the robot short on sideways moves. Before: 25.197 in (64 cm, 1 tile) / average of 833.1 ticks (842.25; 822; 818.75; 849.5). LateralRampLogger doesn't work with wheel encoders (no perpEncs); check by strafing at the end
+        public double trackWidthTicks = 1159.173784687195; // AngularRampLogger (drive-encoder-angular-ramp), y-intercept 0
 
         // feedforward parameters (in tick units)
-        public double kS = 1.5469714246734823;
-        public double kV = 0.004197342856155938;
-        public double kA = 0.0008;
+        public double kS = 1.0; // TEST (1.3 shook less) (shaking on the SplineTest curve). AngularRampLogger value was 1.845642330874952 (without the saturated points and without the stopped ones); old tune 1.54697
+        public double kV = 0.003759503200777682;
+        public double kA = 0.0005; // manual tweak (started at ~13% of kV; raise/lower while watching the start of the run)
 
         // path profile parameters (in inches)
         public double maxWheelVel = 50;
@@ -82,9 +84,9 @@ public final class MecanumDrive {
         public double maxAngAccel = Math.PI;
 
         // path controller gains
-        public double axialGain = 15;
-        public double lateralGain = 5;
-        public double headingGain = 8; // shared with turn
+        public double axialGain = 5;
+        public double lateralGain = 1.5;
+        public double headingGain = 5; // shared with turn (was 2; SplineTest hit -14 degrees of headingError on the curve)
 
         public double axialVelGain = 0.0;
         public double lateralVelGain = 0.0;
@@ -137,8 +139,11 @@ public final class MecanumDrive {
 
             imu = lazyImu.get();
 
-            // TODO: reverse encoders if needed
-            //   leftFront.setDirection(DcMotorSimple.Direction.REVERSE);
+            // Road Runner's RawEncoder reads the hub's "raw" count and undoes the motor reversal.
+            // Since leftBack and rightBack have the MOTOR reversed (lines below), their raw count
+            // goes negative when the robot drives forward. Reversing the encoder makes it positive again.
+            leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
+            rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
 
             this.pose = pose;
         }
@@ -235,7 +240,7 @@ public final class MecanumDrive {
         rightBack.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         rightFront.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // Rodas de trás giravam ao contrário do joystick para frente
+        // Back wheels spun the opposite way from the joystick when going forward
         leftBack.setDirection(DcMotorSimple.Direction.REVERSE);
         rightBack.setDirection(DcMotorSimple.Direction.REVERSE);
 

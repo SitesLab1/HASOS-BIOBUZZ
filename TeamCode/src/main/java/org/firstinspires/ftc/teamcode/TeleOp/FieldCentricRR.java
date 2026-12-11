@@ -15,16 +15,17 @@ import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 @TeleOp(name = "FieldCentric RR")
 public class FieldCentricRR extends LinearOpMode {
 
-    private static final double LIMIAR_TRIGGER = 0.1;
+    private static final double TRIGGER_THRESHOLD = 0.1;
 
-    // Limite da potência de giro (0 a 1). Giro gasta muita corrente: menor = menos brownout.
-    private static final double LIMITE_GIRO = 0.7;
+    // Turn power limit (0 to 1). Turning pulls a lot of current: lower = less brownout.
+    private static final double TURN_LIMIT = 0.7;
 
     @Override
     public void runOpMode() throws InterruptedException {
 
         // ---------- SUBSYSTEMS ----------
         Shooter shooter = new Shooter(hardwareMap);
+        shooter.teleopMode();
         IntT intT = new IntT(hardwareMap);
         Ceifador ceifador = new Ceifador(hardwareMap);
 
@@ -48,33 +49,36 @@ public class FieldCentricRR extends LinearOpMode {
 
             Vector2d rotated = botHeading.inverse().times(input);
 
-            drive.setDrivePowers(new PoseVelocity2d(rotated, -gamepad1.right_stick_x * LIMITE_GIRO));
+            drive.setDrivePowers(new PoseVelocity2d(rotated, -gamepad1.right_stick_x * TURN_LIMIT));
 
             // ---------- SHOOTER ----------
-            shooter.atirar(gamepad1.right_trigger); // liga, espera 2s, abre portinha + intT
-            shooter.update(); // todo loop, sempre
+            shooter.shoot(gamepad1.right_trigger); // spin up, wait 2s, open the gate + intT
+            shooter.update(); // every loop, always
 
-            // ---------- INTAKE/TRANSFER (manual, só fora da sequência de tiro) ----------
-            if (!shooter.ocupado()) {
-                if (gamepad1.left_trigger > LIMIAR_TRIGGER) intT.ligar();
-                else intT.desligar();
+            // ---------- INTAKE/TRANSFER (manual, only outside the shooting sequence) ----------
+            if (!shooter.isBusy()) {
+                if (gamepad1.left_trigger > TRIGGER_THRESHOLD) intT.turnOn();
+                else intT.turnOff();
             }
 
             // ---------- CEIFADOR ----------
-            ceifador.controlar(gamepad1.right_bumper);
+            ceifador.control(gamepad1.right_bumper);
+            ceifador.adjust(gamepad1); // D-pad: up/down = UP position, right/left = DOWN position (±0.1)
 
-            // ---------- TELEMETRIA ----------
-            telemetry.addData("RPM alvo: ", Shooter.TARGET_RPM);
-            telemetry.addData("RPM atual: ", shooter.getRPM());
-            telemetry.addData("Potência shooter: ", shooter.getPower());
-            telemetry.addData("Ângulação: ", Math.toDegrees(botHeading.toDouble()));
-            telemetry.addData("Bateria (V): ", drive.voltageSensor.getVoltage());
+            // ---------- TELEMETRY ----------
+            telemetry.addData("Target RPM: ", Shooter.TARGET_RPM);
+            telemetry.addData("Current RPM: ", shooter.getRPM());
+            telemetry.addData("Shooter power: ", shooter.getPower());
+            telemetry.addData("Ceifador UP: ", Ceifador.POS_UP);
+            telemetry.addData("Ceifador DOWN: ", Ceifador.POS_DOWN);
+            telemetry.addData("Heading: ", Math.toDegrees(botHeading.toDouble()));
+            telemetry.addData("Battery (V): ", drive.voltageSensor.getVoltage());
             telemetry.update();
         }
 
-        // ---------- FIM ----------
-        shooter.desligar();
+        // ---------- END ----------
+        shooter.turnOff();
         shooter.update();
-        intT.desligar();
+        intT.turnOff();
     }
 }

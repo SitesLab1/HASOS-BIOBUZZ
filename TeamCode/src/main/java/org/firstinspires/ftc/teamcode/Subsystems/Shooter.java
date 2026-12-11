@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
@@ -21,24 +22,58 @@ public class Shooter {
 
     // ---------- SHOOTER ----------
     public static double TICKS_PER_REV = 28;
-    public static double TARGET_RPM = 2580;
+    public static double MAX_POWER = 1.0; // safety cap
 
-    public static double kS = 0.14;      // potência fixa pra vencer o atrito
-    public static double kV = 0.00035;   // potência por tick/s
-    public static double kP = 0.0002;    // proporcional
+    // BATTERY COMPENSATION
+    // kS/kV/kP below were tuned with the battery at TUNE_VOLTAGE. When the battery is
+    // weaker, the power gets multiplied by TUNE_VOLTAGE / current voltage.
+    // When you retune in TunePIDF, write down the "Battery" voltage it shows and put it here.
+    public static boolean BATTERY_COMP = true;
+    public static double TUNE_VOLTAGE = 13.6;
+    public static double MIN_VOLTAGE = 9.0;      // below this we ignore the reading (bad read / short dip)
+    public static double MAX_COMP = 1.3;         // cap on the compensation factor
+    public static double VOLTAGE_READ_INTERVAL = 0.25; // seconds between voltage reads (the read is slow)
 
-    public static double MAX_POWER = 1.0; // trava de segurança
+    // AUTO (tuned, don't touch)
+    public static double AUTO_RPM = 2400;
+    public static double AUTO_kS = 0.15;
+    public static double AUTO_kV = 0.000295;
+    public static double AUTO_kP = 0.00069;
 
-    // ---------- SEQUÊNCIA DE TIRO ----------
-    public static boolean SO_GIRAR = false;        // true = TunePIDF só gira o shooter, sem servo/intT
-    public static double LIMIAR_TRIGGER = 0.1;  // gatilho acima disso = atirar
-    public static double TEMPO_SPINUP = 2.5;    // segundos esperando o shooter acelerar
-    public static double SERVO_FECHADO = 0.24;   // calibrar no robô
-    public static double SERVO_ABERTO = 0.0;    // calibrar no robô
+    // TELEOP (higher RPM: retune in TunePIDF and paste here)
+    public static double TELEOP_RPM = 2440;
+    public static double TELEOP_kS = 0.15;
+    public static double TELEOP_kV = 0.000260;
+    public static double TELEOP_kP = 0.00064;
 
-    private enum Estado { parado, acelerando, atirando }
-    private Estado estado = Estado.parado;
-    private ElapsedTime timerTiro = new ElapsedTime();
+    // values in use (the mode picks which set applies). Default = auto.
+    public static double TARGET_RPM = AUTO_RPM;
+    public static double kS = AUTO_kS;
+    public static double kV = AUTO_kV;
+    public static double kP = AUTO_kP;
+
+    public void autoMode() {
+        TARGET_RPM = AUTO_RPM; kS = AUTO_kS; kV = AUTO_kV; kP = AUTO_kP;
+    }
+
+    public void teleopMode() {
+        TARGET_RPM = TELEOP_RPM; kS = TELEOP_kS; kV = TELEOP_kV; kP = TELEOP_kP;
+    }
+
+    // ---------- SHOOTING SEQUENCE ----------
+    public static boolean SPIN_ONLY = false;        // true = TunePIDF only spins the shooter, no servo/intT
+    public static double TRIGGER_THRESHOLD = 0.1;   // trigger above this = shoot
+    public static double SPINUP_TIME = 2.5;         // seconds waiting for the shooter to speed up
+    public static double SERVO_CLOSED = 0;          // calibrate on the robot
+    public static double SERVO_OPEN = 0.5;          // calibrate on the robot
+
+    private enum State { idle, spinningUp, firing }
+    private State state = State.idle;
+    private ElapsedTime shotTimer = new ElapsedTime();
+
+    private VoltageSensor voltageSensor;
+    private ElapsedTime voltageTimer = new ElapsedTime();
+    private double voltage = TUNE_VOLTAGE;
 
     private double targetRPM = 0;
     private double power = 0;
@@ -48,91 +83,110 @@ public class Shooter {
         shooter2 = hardwareMap.get(DcMotorEx.class, "shooter2");
         servoShooter = hardwareMap.get(Servo.class, "servoShooter");
         intT = new IntT(hardwareMap);
+        voltageSensor = hardwareMap.voltageSensor.iterator().next();
+        voltage = voltageSensor.getVoltage();
 
         shooter1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
         shooter2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        servoShooter.setPosition(SERVO_FECHADO);
-//        servoShooter.setDirection(Servo.Direction.REVERSE);
+        servoShooter.setPosition(SERVO_CLOSED);
+        servoShooter.setDirection(Servo.Direction.REVERSE);
+        autoMode(); // default is auto. TeleOp calls teleopMode().
     }
 
-    // ---------- COMANDOS: só mudam o alvo ----------
-    public void ligar() {
+    // ---------- COMMANDS: they only change the target ----------
+    public void turnOn() {
         targetRPM = TARGET_RPM;
     }
 
-    public void desligar() {
+    public void turnOff() {
         targetRPM = 0;
     }
 
-    // ---------- SEQUÊNCIA: chamar todo loop com gamepad.right_trigger ----------
-    // liga shooter -> espera TEMPO_SPINUP -> abre portinha + liga intT
-    // soltar o gatilho em qualquer etapa desfaz tudo
-    public void atirar(double trigger) {
-        boolean apertado = trigger > LIMIAR_TRIGGER;
+    // ---------- SEQUENCE: call every loop with gamepad.right_trigger ----------
+    // spin up the shooter -> wait SPINUP_TIME -> open the gate + start intT
+    // letting go of the trigger at any step undoes everything
+    public void shoot(double trigger) {
+        boolean pressed = trigger > TRIGGER_THRESHOLD;
 
-        switch (estado) {
-            case parado:
-                if (apertado) {
-                    ligar();
-                    timerTiro.reset();
-                    estado = Estado.acelerando;
+        switch (state) {
+            case idle:
+                if (pressed) {
+                    turnOn();
+                    shotTimer.reset();
+                    state = State.spinningUp;
                 }
                 break;
 
-            case acelerando:
-                if (!apertado) {
-                    parar();
-                } else if (timerTiro.seconds() >= TEMPO_SPINUP) {
-                    servoShooter.setPosition(SERVO_ABERTO);
-                    intT.ligar();
-                    estado = Estado.atirando;
+            case spinningUp:
+                if (!pressed) {
+                    stop();
+                } else if (shotTimer.seconds() >= SPINUP_TIME) {
+                    servoShooter.setPosition(SERVO_OPEN);
+                    intT.turnOn();
+                    state = State.firing;
                 }
                 break;
 
-            case atirando:
-                if (!apertado) {
-                    parar();
+            case firing:
+                if (!pressed) {
+                    stop();
                 }
                 break;
         }
     }
 
-    private void parar() {
-        desligar();
-        servoShooter.setPosition(SERVO_FECHADO);
-        intT.desligar();
-        estado = Estado.parado;
+    private void stop() {
+        turnOff();
+        servoShooter.setPosition(SERVO_CLOSED);
+        intT.turnOff();
+        state = State.idle;
     }
 
-    // true enquanto a sequência controla o intT (TeleOp não deve mexer nele)
-    public boolean ocupado() {
-        return estado != Estado.parado;
+    // true while the sequence owns intT (TeleOp shouldn't touch it)
+    public boolean isBusy() {
+        return state != State.idle;
     }
 
-    // ---------- PIDF: único lugar que mexe nos motores do shooter ----------
+    // ---------- PIDF: the only place that drives the shooter motors ----------
     public void update() {
-        // ETAPA 1: medir (mesmo encoder usado no TunePIDF)
+        // STEP 1: measure (same encoder TunePIDF uses)
         double currentTPS = shooter1.getVelocity();
 
-        // ETAPA 2: decidir a potência
+        // STEP 2: decide the power
         if (targetRPM > 0) {
-            targetRPM = TARGET_RPM; // telemetria acompanha o Dashboard
-            double targetTPS = TARGET_RPM / 60.0 * TICKS_PER_REV; // lê ao vivo: dá pra mudar pelo Dashboard com o shooter girando
+            targetRPM = TARGET_RPM; // telemetry follows the Dashboard
+            double targetTPS = TARGET_RPM / 60.0 * TICKS_PER_REV; // read live, so you can change it from the Dashboard while it spins
             double error = targetTPS - currentTPS;
 
             power = kS * Math.signum(targetTPS) + kV * targetTPS + kP * error;
+            power *= batteryFactor();
             power = Range.clip(power, 0.0, MAX_POWER);
         } else {
             power = 0;
         }
 
-        // ETAPA 3: aplicar
+        // STEP 3: apply
         shooter1.setPower(power);
         shooter2.setPower(power);
     }
 
-    // ---------- LEITURA (telemetria) ----------
+    // factor = TUNE_VOLTAGE / current voltage (above 1 with a weak battery).
+    // Reads the voltage every VOLTAGE_READ_INTERVAL seconds.
+    private double batteryFactor() {
+        if (voltageTimer.seconds() >= VOLTAGE_READ_INTERVAL) {
+            voltage = voltageSensor.getVoltage();
+            voltageTimer.reset();
+        }
+        if (!BATTERY_COMP || voltage < MIN_VOLTAGE) return 1.0;
+        return Range.clip(TUNE_VOLTAGE / voltage, 1.0 / MAX_COMP, MAX_COMP);
+    }
+
+    // ---------- READINGS (telemetry) ----------
+    public double getVoltage() {
+        return voltage;
+    }
+
     public double getRPM() {
         return shooter1.getVelocity() / TICKS_PER_REV * 60.0;
     }
@@ -145,24 +199,56 @@ public class Shooter {
         return power;
     }
 
-    public Action atirarTemp(double segundos){
+    public Action shootFor(double seconds) {
 
-      return new Action() {
+        return new Action() {
 
-          private double inicio = -1;
+            private double startTime = -1;
 
-          @Override
-          public boolean run(@NonNull TelemetryPacket telemetryPacket) {
-              if (inicio <0){
-                  inicio = Actions.now();
-              }
-              atirar(1.0);
-              update();
-              if (Actions.now() - inicio < segundos)return true;
-              atirar(0);
-              update();
-              return false;
-          }
-      };
+            @Override
+            public boolean run(@NonNull TelemetryPacket telemetryPacket) {
+                if (startTime < 0) {
+                    startTime = Actions.now();
+                }
+                shoot(1.0);
+                update();
+                if (Actions.now() - startTime < seconds) return true;
+                shoot(0);
+                update();
+                return false;
+            }
+        };
+    }
+
+    // Two bursts: the shooter keeps spinning the whole time (no new spin-up), only the gate and intT stop during the pause.
+    // Ex: shootInBursts(3.5, 0.5, 1.5) = 0 to 3.5 s (2.5 s spin-up + 1 s firing), 0.5 s paused, 1.5 s firing. 5.5 s total.
+    public Action shootInBursts(double burst1, double pause, double burst2) {
+        return new Action() {
+            private double startTime = -1;
+
+            @Override
+            public boolean run(@NonNull TelemetryPacket telemetryPacket) {
+                if (startTime < 0) {
+                    startTime = Actions.now();
+                }
+                double t = Actions.now() - startTime;
+
+                if (t < burst1 + pause + burst2) {
+                    turnOn();
+                    boolean firing = (t >= SPINUP_TIME && t < burst1) || t >= burst1 + pause;
+                    servoShooter.setPosition(firing ? SERVO_OPEN : SERVO_CLOSED);
+                    if (firing) {
+                        intT.turnOn();
+                    } else {
+                        intT.turnOff();
+                    }
+                    update();
+                    return true;
+                }
+                stop();
+                update();
+                return false;
+            }
+        };
     }
 }

@@ -15,24 +15,24 @@ import org.firstinspires.ftc.teamcode.Subsystems.Shooter;
 @Autonomous(name = "Blue", group = "Autonomous")
 public class BlueComp extends LinearOpMode {
 
-    //true  = rota completa: 2o tiro (canto) + flower + 3o tiro (fecha o 2o tip) e park, mas leva ~37s e nao cabe nos 30s
-    //false = 1 tip e meio: preload (tip, o lado tem 3 nectares) + canto, e estaciona logo depois do 2o tiro (~29s)
-    private static final boolean PEGAR_FLOWER = false;
+    //true  = full route: 2nd shot (corner) + flower + 3rd shot (closes the 2nd tip) and park, but it takes ~37s and doesn't fit in 30s
+    //false = 1 and a half tips: preload (tip, the side has 3 nectars) + corner, and it parks right after the 2nd shot (~29s)
+    private static final boolean GRAB_FLOWER = false;
 
-    //Mesmos números do Red, com o campo girado 180° (Blue = Red rotacionado)
+    //Same numbers as Red, with the field rotated 180° (Blue = Red rotated)
     private static Pose2d visualizer(double x, double y, double headingDeg) {
         return new Pose2d(72 - y, x - 72, Math.toRadians(headingDeg + 90));
     }
 
-    //Pose Inicial/Ponto de Partida
+    //Starting pose
     private final Pose2d start = visualizer(56, 8, -90);
 
-    //Pontos (iguais aos do Red)
+    //Points (same as Red)
     private final Pose2d p1  = visualizer(56, 16, 180);
     private final Pose2d p2  = visualizer(56, 9, 180);
     private final Pose2d p3  = visualizer(9, 9, 180);
-    private final Pose2d p4a = visualizer(24, 9, 180);   //re reta, ainda na parede
-    private final Pose2d p4  = visualizer(23.9, 22, 180); //lateral, longe da parede para girar
+    private final Pose2d p4a = visualizer(24, 9, 180);   //straight reverse, still on the wall
+    private final Pose2d p4  = visualizer(23.9, 22, 180); //sideways, away from the wall to turn
     private final Pose2d p5  = visualizer(23.9, 117.7, 90);
     private final Pose2d p6  = visualizer(63, 117.55, 90);
     private final Pose2d p7  = visualizer(63, 133, 90);
@@ -42,36 +42,36 @@ public class BlueComp extends LinearOpMode {
     private final Pose2d p11 = visualizer(46.8, 127, 100);
     private final Pose2d p12 = visualizer(11.3, 106.55, -150);
     private final Pose2d p13 = visualizer(9.1, 107, 180);
-    //Sem flower: depois do 2o tiro volta de re (reta) ate a altura do park, vira e vai reto.
-    //y=110 (e nao 107) para o canto do robo girando nao encostar na estrutura do meio
+    //No flower: after the 2nd shot it reverses (straight) to the park height, turns and goes straight.
+    //y=110 (not 107) so the robot's corner doesn't touch the middle structure while turning
     private final Pose2d p14 = visualizer(63, 110, 90);
     private final Pose2d p15 = visualizer(9.1, 110, 180);
 
     @Override
     public void runOpMode() {
 
-//      Sistemas
+//      Systems
         MecanumDrive drive = new MecanumDrive(hardwareMap, start);
         Ceifador ceifador = new Ceifador(hardwareMap);
         IntT intT = new IntT(hardwareMap);
         Shooter shooter = new Shooter(hardwareMap);
 
 
-        //Trajetoria
-        TrajectoryActionBuilder rota = drive.actionBuilder(start)
+        //Trajectory
+        TrajectoryActionBuilder route = drive.actionBuilder(start)
 
-                .stopAndAdd(shooter.atirarTemp(4))
-                //Sai da parede de re (reta, ainda virado para ela) e so gira em p1:
-                //o robo comeca encostado na parede e girando ali o canto bate nela
+                .stopAndAdd(shooter.shootFor(4))
+                //Leaves the wall in reverse (straight, still facing it) and only turns at p1:
+                //the robot starts touching the wall and turning there makes the corner hit it
                 .strafeTo(p1.position)
                 .turnTo(p1.heading.toDouble())
 
                 .strafeTo(p2.position)
-                .stopAndAdd(intT.ligarIntT())
+                .stopAndAdd(intT.turnOnAction())
                 .strafeTo(p3.position)
                 .waitSeconds(1.5)
-                .stopAndAdd(intT.desligarIntT())
-                //Sem diagonal: primeiro de re em linha reta, depois so lateral
+                .stopAndAdd(intT.turnOffAction())
+                //No diagonals: first reverse in a straight line, then only sideways
                 .strafeTo(p4a.position)
                 .strafeTo(p4.position)
 
@@ -80,40 +80,40 @@ public class BlueComp extends LinearOpMode {
                 .strafeTo(p5.position)
                 .strafeTo(p6.position)
                 .strafeTo(p7.position)
-                .stopAndAdd(shooter.atirarTemp(4));   //2o tiro: preload (4) + canto (4) = 8 polens
+                .stopAndAdd(shooter.shootFor(4));   //2nd shot: preload (4) + corner (4) = 8 pollen
 
-        if (PEGAR_FLOWER) {
-                rota = rota
+        if (GRAB_FLOWER) {
+                route = route
                         .strafeTo(p8.position)
-                        //Ceifador desce enquanto anda ate p9 (sem esperar parado)
-                        .afterTime(0, ceifador.ceifadorDown())
+                        //Ceifador goes down while driving to p9 (no waiting while stopped)
+                        .afterTime(0, ceifador.lowerAction())
                         .strafeTo(p9.position)
-                        .stopAndAdd(intT.ligarIntT())
+                        .stopAndAdd(intT.turnOnAction())
                         .strafeTo(p10.position)
 
                         .turnTo(p11.heading.toDouble())
                         .strafeTo(p11.position)
-                        .stopAndAdd(intT.desligarIntT())
-                        .stopAndAdd(shooter.atirarTemp(4))
-                        //Primeiro gira (para longe da flower) e SO DEPOIS sobe o ceifador:
-                        //subindo virado para a flower ele bate e quebra
+                        .stopAndAdd(intT.turnOffAction())
+                        .stopAndAdd(shooter.shootFor(4))
+                        //Turn first (away from the flower) and ONLY THEN raise the ceifador:
+                        //raising it while facing the flower hits it and breaks it
                         .turnTo(p12.heading.toDouble())
-                        .stopAndAdd(ceifador.ceifadorUp())
+                        .stopAndAdd(ceifador.raiseAction())
                         .strafeTo(p12.position)
                         .turnTo(p13.heading.toDouble())
                         .strafeTo(p13.position);
         } else {
-                rota = rota
+                route = route
                         .strafeTo(p14.position)
                         .turnTo(p15.heading.toDouble())
                         .strafeTo(p15.position);
         }
 
-        Action trajetoria = rota.build();
+        Action trajectory = route.build();
 
         waitForStart();
         if (isStopRequested()) return;
 
-        Actions.runBlocking(trajetoria);
+        Actions.runBlocking(trajectory);
     }
 }

@@ -19,35 +19,34 @@ public class IntT {
 //        intT.setDirection(DcMotorEx.Direction.REVERSE);
     }
 
-    public void ligar (){
+    public void turnOn(){
         intT.setPower(intTP);
     }
 
-    public void desligar(){
+    public void turnOff(){
         intT.setPower(0.0);
     }
 
-    public Action ligarIntT(){
+    public Action turnOnAction(){
 
         return new Action() {
             @Override
             public boolean run(@NonNull TelemetryPacket telemetryPacket) {
-            ligar();
+            turnOn();
             return false;
             }
         };
     }
 
-    public Action desligarIntT(){
+    public Action turnOffAction(){
 
         return new Action() {
             @Override
             public boolean run(@NonNull TelemetryPacket telemetryPacket) {
-                desligar();
+                turnOff();
                 return false;
             }
         };
     }
 
 }
-
